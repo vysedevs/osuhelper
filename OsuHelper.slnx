@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OsuHelper.App/OsuHelper.App.csproj" />
+    <Project Path="src/OsuHelper.Core/OsuHelper.Core.csproj" />
+    <Project Path="src/OsuHelper.Infrastructure/OsuHelper.Infrastructure.csproj" />
+    <Project Path="src/OsuHelper.Tests/OsuHelper.Tests.csproj" />
+  </Folder>
+</Solution>

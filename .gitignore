@@ -1,0 +1,26 @@
+# .NET build artifacts
+bin/
+obj/
+publish/
+TestResults/
+*.user
+*.suo
+*.pdb
+*.cache
+*.log
+.vs/
+
+# Local sealed OAuth credentials (NEVER commit real secrets)
+src/OsuHelper.Core/Security/*.Local.cs
+
+# Frontend dependencies and build output
+src/frontend/node_modules/
+src/frontend/dist/
+src/OsuHelper.App/wwwroot/
+*.tsbuildinfo
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak

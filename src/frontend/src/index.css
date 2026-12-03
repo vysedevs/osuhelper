@@ -1,0 +1,80 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body, #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #0B0D14;
+    color: #F4F6FB;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.titlebar-drag {
+  app-region: drag;
+  -webkit-app-region: drag;
+}
+
+.titlebar-no-drag {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+.glass-card {
+  background: linear-gradient(145deg, rgba(22, 27, 42, 0.78), rgba(14, 17, 27, 0.72));
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.6);
+}
+
+.glass-card-interactive {
+  background: linear-gradient(145deg, rgba(24, 29, 45, 0.8), rgba(15, 18, 29, 0.76));
+  backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 14px 34px -10px rgba(0, 0, 0, 0.55);
+  transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.glass-card-interactive:hover {
+  border-color: rgba(255, 102, 170, 0.34);
+  box-shadow: 0 18px 40px -10px rgba(0, 0, 0, 0.68), 0 0 24px -8px rgba(255, 102, 170, 0.25);
+}
+
+.osu-gradient-text {
+  background: linear-gradient(135deg, #FF77B4 0%, #B388FF 52%, #7C5CFF 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.osu-gradient-bg {
+  background: linear-gradient(135deg, #FF66AA 0%, #7C5CFF 100%);
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 102, 170, 0.45);
+}

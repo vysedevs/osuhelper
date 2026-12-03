@@ -51,7 +51,14 @@
 - `src/frontend` — React 18, TypeScript, Tailwind CSS, Framer Motion dashboard UI.
 - `src/OsuHelper.Tests` — xUnit unit tests.
 
-### Prerequisites
+### Download (Prebuilt Windows x64)
+Grab the latest archive from [**GitHub Releases**](https://github.com/vysedevs/osuhelper/releases/latest):
+- **`osu-helper-v1.0.0-win-x64-standalone.zip`** — standalone build (includes .NET 8, **no extra runtime required**).
+- **`osu-helper-v1.0.0-win-x64-dotnet8-required.zip`** — compact build (~1.85 MB, requires [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)).
+
+> Requires Windows 10/11 (x64) and Microsoft Edge WebView2 Runtime (preinstalled on Windows 10/11). Unzip and launch `osu!helper.exe`.
+
+### Build from Source — Prerequisites
 - Windows 10 / 11 (x64)
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (and .NET 8 Desktop Runtime to run)
 - [Node.js](https://nodejs.org/) (v18+ / v20+)
@@ -118,7 +125,14 @@
 - `src/frontend` — интерфейс на React 18, TypeScript, Tailwind CSS и Framer Motion.
 - `src/OsuHelper.Tests` — модульные тесты xUnit.
 
-### Требования
+### Скачать готовую сборку (Windows x64)
+Скачайте последний архив со страницы [**GitHub Releases**](https://github.com/vysedevs/osuhelper/releases/latest):
+- **`osu-helper-v1.0.0-win-x64-standalone.zip`** — автономная сборка (включает .NET 8, **дополнительно ничего устанавливать не нужно**).
+- **`osu-helper-v1.0.0-win-x64-dotnet8-required.zip`** — компактная сборка (~1.85 МБ, требуется [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)).
+
+> Требуется Windows 10/11 (x64) и Microsoft Edge WebView2 Runtime (обычно уже предустановлен в Windows). Распакуйте архив и запустите `osu!helper.exe`.
+
+### Сборка из исходников — Требования
 - Windows 10 / 11 (x64)
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (и .NET 8 Desktop Runtime для запуска)
 - [Node.js](https://nodejs.org/) (v18+ / v20+)

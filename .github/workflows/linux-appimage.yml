@@ -21,8 +21,16 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Checkout SHA-256 repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$AUTH_HEADER"
+          git init --object-format=sha256 .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git -c http.extraheader="$AUTH_HEADER" fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout --force FETCH_HEAD
 
       - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v4
@@ -94,7 +102,7 @@ jobs:
           fi
           APPIMAGE_NAME="osu-helper-${VERSION}-linux-x86_64.AppImage"
           chmod +x packaging/appimage/build-appimage.sh packaging/appimage/AppRun
-          ./packaging/appimage/build-appimage.sh publish/linux-x86_64 "publish/$APPIMAGE_NAME"
+          ./packaging/appimage/build-appimage.sh publish/linux-x64 "publish/$APPIMAGE_NAME"
           echo "appimage_path=publish/$APPIMAGE_NAME" >> "$GITHUB_OUTPUT"
           echo "appimage_name=$APPIMAGE_NAME" >> "$GITHUB_OUTPUT"
           echo "target_tag=$VERSION" >> "$GITHUB_OUTPUT"

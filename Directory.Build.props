@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <!-- SourceLink in .NET SDK fails on SHA-256 Git commit hashes -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+</Project>

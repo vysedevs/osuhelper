@@ -165,6 +165,7 @@ export function App() {
   ];
 
   const hotkey = snapshot?.settings?.overlayHotkey || 'F9';
+  const showFramelessControls = snapshot?.supportsFramelessWindowControls ?? true;
   const showOnboarding = !snapshot?.profile && activeTab === 'skills';
 
   return (
@@ -177,13 +178,14 @@ export function App() {
         }}
       />
 
-      {/* Compact Frameless Titlebar */}
+      {/* Compact Titlebar */}
       <header
         onMouseDown={(e) => {
+          if (!showFramelessControls) return;
           if ((e.target as HTMLElement).closest('button')) return;
           bridge.call('windowAction', { command: 'drag' });
         }}
-        className="titlebar-drag relative z-20 flex h-10 shrink-0 items-center justify-between border-b border-white/[0.07] bg-black/35 px-3.5 backdrop-blur-md select-none"
+        className={`${showFramelessControls ? 'titlebar-drag ' : ''}relative z-20 flex h-10 shrink-0 items-center justify-between border-b border-white/[0.07] bg-black/35 px-3.5 backdrop-blur-md select-none`}
       >
         <div className="flex items-center gap-2.5">
           <div className="flex h-6 w-6 items-center justify-center rounded-md osu-gradient-bg shadow-glow">
@@ -209,24 +211,26 @@ export function App() {
             </Badge>
           </button>
 
-          <div className="titlebar-no-drag ml-1.5 flex items-center gap-0.5">
-            <WindowControlBtn
-              icon={Minus}
-              label={dict.minimizeWin}
-              onClick={() => bridge.call('windowAction', { command: 'minimize' })}
-            />
-            <WindowControlBtn
-              icon={Square}
-              label={dict.maximizeWin}
-              onClick={() => bridge.call('windowAction', { command: 'maximize' })}
-            />
-            <WindowControlBtn
-              icon={X}
-              label={dict.closeWin}
-              danger
-              onClick={handleCloseClick}
-            />
-          </div>
+          {showFramelessControls && (
+            <div className="titlebar-no-drag ml-1.5 flex items-center gap-0.5">
+              <WindowControlBtn
+                icon={Minus}
+                label={dict.minimizeWin}
+                onClick={() => bridge.call('windowAction', { command: 'minimize' })}
+              />
+              <WindowControlBtn
+                icon={Square}
+                label={dict.maximizeWin}
+                onClick={() => bridge.call('windowAction', { command: 'maximize' })}
+              />
+              <WindowControlBtn
+                icon={X}
+                label={dict.closeWin}
+                danger
+                onClick={handleCloseClick}
+              />
+            </div>
+          )}
         </div>
       </header>
 
@@ -368,6 +372,9 @@ export function App() {
                     <SettingsView
                       settings={snapshot.settings}
                       displayStatus={snapshot.displayStatus}
+                      platform={snapshot.platform}
+                      supportsSystemTray={snapshot.supportsSystemTray}
+                      defaultOsuPathPlaceholder={snapshot.defaultOsuPathPlaceholder}
                       dict={dict}
                       onSave={handleSaveSettings}
                       onTestConnection={handleTestConnection}

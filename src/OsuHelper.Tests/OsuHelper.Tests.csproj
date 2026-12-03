@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OsuHelper.Core\OsuHelper.Core.csproj" />
+    <ProjectReference Include="..\OsuHelper.Infrastructure\OsuHelper.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

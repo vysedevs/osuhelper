@@ -10,6 +10,7 @@ using OsuHelper.Core.Replays;
 using OsuHelper.Core.Services;
 using OsuHelper.Infrastructure.Interop;
 using OsuHelper.Infrastructure.Osu;
+using OsuHelper.Infrastructure.Services;
 using OsuHelper.Infrastructure.Storage;
 using Application = System.Windows.Application;
 
@@ -29,6 +30,7 @@ public partial class App : Application
         base.OnStartup(e);
 
         var sc = new ServiceCollection();
+        sc.AddSingleton<IHostPlatform, WindowsHostPlatform>();
         sc.AddSingleton<ISettingsStore, ProtectedSettingsStore>();
         sc.AddSingleton<IOfflineScoreStore, OfflineScoreStore>();
         sc.AddSingleton<HttpClient>();
@@ -42,6 +44,7 @@ public partial class App : Application
         sc.AddSingleton<ForegroundZOrderWatcher>();
         sc.AddSingleton<AppStateCoordinator>();
         sc.AddSingleton<OverlayService>();
+        sc.AddSingleton<IOverlayController>(sp => sp.GetRequiredService<OverlayService>());
         sc.AddSingleton<MainWindow>();
 
         _services = sc.BuildServiceProvider();

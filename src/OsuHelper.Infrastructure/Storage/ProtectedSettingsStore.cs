@@ -3,7 +3,9 @@ using System.Text;
 using System.Text.Json;
 using OsuHelper.Core.Interfaces;
 using OsuHelper.Core.Models;
+#if WINDOWS_HOST
 using System.Security.Cryptography;
+#endif
 
 namespace OsuHelper.Infrastructure.Storage;
 
@@ -26,7 +28,11 @@ public sealed class ProtectedSettingsStore : ISettingsStore
             "osu!helper");
         Directory.CreateDirectory(_appDataDir);
         _configPath = Path.Combine(_appDataDir, "config.json");
+#if WINDOWS_HOST
         _tokenPath = Path.Combine(_appDataDir, "oauth_token.dpapi");
+#else
+        _tokenPath = Path.Combine(_appDataDir, "oauth_token.json");
+#endif
     }
 
     public AppSettings LoadSettings()
@@ -62,6 +68,7 @@ public sealed class ProtectedSettingsStore : ISettingsStore
         {
             var json = JsonSerializer.Serialize(settings, JsonOptions);
             File.WriteAllText(_configPath, json, Encoding.UTF8);
+            RestrictUnixPermissions(_configPath);
         }
     }
 
@@ -72,9 +79,13 @@ public sealed class ProtectedSettingsStore : ISettingsStore
             if (!File.Exists(_tokenPath)) return null;
             try
             {
+#if WINDOWS_HOST
                 var protectedBytes = File.ReadAllBytes(_tokenPath);
                 var plainBytes = ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.CurrentUser);
                 var json = Encoding.UTF8.GetString(plainBytes);
+#else
+                var json = File.ReadAllText(_tokenPath, Encoding.UTF8);
+#endif
                 return JsonSerializer.Deserialize<OAuthTokenCache>(json, JsonOptions);
             }
             catch
@@ -89,9 +100,29 @@ public sealed class ProtectedSettingsStore : ISettingsStore
         lock (_lock)
         {
             var json = JsonSerializer.Serialize(tokenCache, JsonOptions);
+#if WINDOWS_HOST
             var plainBytes = Encoding.UTF8.GetBytes(json);
             var protectedBytes = ProtectedData.Protect(plainBytes, null, DataProtectionScope.CurrentUser);
             File.WriteAllBytes(_tokenPath, protectedBytes);
+#else
+            File.WriteAllText(_tokenPath, json, Encoding.UTF8);
+            RestrictUnixPermissions(_tokenPath);
+#endif
+        }
+    }
+
+    private static void RestrictUnixPermissions(string filePath)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                File.SetUnixFileMode(filePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+            catch
+            {
+                // Ignore if underlying filesystem does not support POSIX permissions.
+            }
         }
     }
 

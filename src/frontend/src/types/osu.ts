@@ -229,6 +229,10 @@ export interface SettingsView {
 }
 
 export interface DashboardSnapshot {
+  platform?: 'windows' | 'linux';
+  supportsSystemTray?: boolean;
+  supportsFramelessWindowControls?: boolean;
+  defaultOsuPathPlaceholder?: string;
   profile: OsuUserProfile | null;
   bestScores: OsuScore[];
   skillProfile: SkillProfile | null;

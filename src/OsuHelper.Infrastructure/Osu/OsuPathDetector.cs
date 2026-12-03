@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO;
+#if WINDOWS_HOST
 using Microsoft.Win32;
+#endif
 
 namespace OsuHelper.Infrastructure.Osu;
 
@@ -9,9 +11,96 @@ public static class OsuPathDetector
     public static string? DetectOsuDirectory()
     {
         // 1. Running osu! process path (highest accuracy when game is active)
+        if (TryDetectFromRunningProcesses() is { } activeDir)
+            return activeDir;
+
+#if WINDOWS_HOST
+        // 2. Windows Registry URI handler & install keys
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (var candidate in ReadRegistryCandidates())
+            {
+                if (IsValidOsuDirectory(candidate))
+                    return candidate;
+            }
+        }
+#endif
+
+        // 3. Standard OS installation paths
+        IEnumerable<string> candidates = OperatingSystem.IsLinux()
+            ? GetLinuxCandidateDirectories(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                Environment.GetEnvironmentVariable("XDG_DATA_HOME"),
+                Environment.UserName)
+            : GetWindowsCandidateDirectories();
+
+        foreach (var path in candidates)
+        {
+            if (IsValidOsuDirectory(path))
+                return path;
+        }
+
+        return null;
+    }
+
+    public static IReadOnlyList<string> GetLinuxCandidateDirectories(
+        string homeDir,
+        string? xdgDataHome = null,
+        string? userName = null)
+    {
+        if (string.IsNullOrWhiteSpace(homeDir))
+            return [];
+
+        var dataHome = string.IsNullOrWhiteSpace(xdgDataHome)
+            ? Path.Combine(homeDir, ".local", "share")
+            : xdgDataHome;
+        var user = string.IsNullOrWhiteSpace(userName) ? "steamuser" : userName;
+
+        var list = new List<string>
+        {
+            // osu-winello (most common osu! stable installer on Linux)
+            Path.Combine(dataHome, "osu-wine", "osu!"),
+            Path.Combine(homeDir, ".local", "share", "osu-wine", "osu!"),
+            Path.Combine(dataHome, "osu-wine", "WINE.win32", "drive_c", "osu!"),
+            Path.Combine(dataHome, "osu-wine", "WINE.win32", "drive_c", "users", user, "AppData", "Local", "osu!"),
+            // Lutris / generic Wine prefixes
+            Path.Combine(homeDir, "Games", "osu!"),
+            Path.Combine(homeDir, "Games", "osu"),
+            Path.Combine(homeDir, "Games", "osu!", "drive_c", "osu!"),
+            Path.Combine(homeDir, "Games", "osu", "drive_c", "osu!"),
+            Path.Combine(homeDir, ".wine", "drive_c", "osu!"),
+            Path.Combine(homeDir, ".wine", "drive_c", "users", user, "AppData", "Local", "osu!"),
+            // Native osu!lazer (AppImage / Flatpak / distro packages)
+            Path.Combine(dataHome, "osu"),
+            Path.Combine(homeDir, ".local", "share", "osu"),
+            Path.Combine(homeDir, ".var", "app", "sh.ppy.osu", "data", "osu")
+        };
+
+        return list.Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    private static IReadOnlyList<string> GetWindowsCandidateDirectories()
+    {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var programFiles86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        return
+        [
+            Path.Combine(localAppData, "osu!"),
+            Path.Combine(localAppData, "osulazer"),
+            Path.Combine(programFiles86, "osu!"),
+            @"C:\osu!",
+            @"D:\osu!",
+            @"C:\Games\osu!",
+            @"D:\Games\osu!",
+            @"E:\osu!"
+        ];
+    }
+
+    private static string? TryDetectFromRunningProcesses()
+    {
         try
         {
-            foreach (var procName in new[] { "osu!", "osu!lazer" })
+            foreach (var procName in new[] { "osu!", "osu!.exe", "osu!lazer" })
             {
                 foreach (var proc in Process.GetProcessesByName(procName))
                 {
@@ -27,7 +116,7 @@ public static class OsuPathDetector
                     }
                     catch
                     {
-                        // Process might be elevated or exiting.
+                        // Process might be elevated, Wine-wrapped, or exiting.
                     }
                     finally
                     {
@@ -35,38 +124,61 @@ public static class OsuPathDetector
                     }
                 }
             }
+
+            if (OperatingSystem.IsLinux())
+                return TryDetectFromLinuxProc();
         }
         catch
         {
             // Ignore process enumeration issues.
         }
 
-        // 2. Windows Registry URI handler & install keys
-        foreach (var candidate in ReadRegistryCandidates())
+        return null;
+    }
+
+    private static string? TryDetectFromLinuxProc()
+    {
+        if (!Directory.Exists("/proc"))
+            return null;
+
+        try
         {
-            if (IsValidOsuDirectory(candidate))
-                return candidate;
+            foreach (var dir in Directory.EnumerateDirectories("/proc"))
+            {
+                var name = Path.GetFileName(dir);
+                if (!int.TryParse(name, out _))
+                    continue;
+
+                var cmdlinePath = Path.Combine(dir, "cmdline");
+                if (!File.Exists(cmdlinePath))
+                    continue;
+
+                try
+                {
+                    var raw = File.ReadAllText(cmdlinePath);
+                    if (!raw.Contains("osu!", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    foreach (var arg in raw.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var trimmed = arg.Trim().Trim('"');
+                        if (trimmed.EndsWith("osu!.exe", StringComparison.OrdinalIgnoreCase) && Path.IsPathRooted(trimmed))
+                        {
+                            var candidate = Path.GetDirectoryName(trimmed);
+                            if (IsValidOsuDirectory(candidate))
+                                return candidate;
+                        }
+                    }
+                }
+                catch
+                {
+                    // Skip unreadable /proc/<pid> owned by other users.
+                }
+            }
         }
-
-        // 3. Standard installation paths
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var programFiles86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        var standardCandidates = new[]
+        catch
         {
-            Path.Combine(localAppData, "osu!"),
-            Path.Combine(localAppData, "osulazer"),
-            Path.Combine(programFiles86, "osu!"),
-            @"C:\osu!",
-            @"D:\osu!",
-            @"C:\Games\osu!",
-            @"D:\Games\osu!",
-            @"E:\osu!"
-        };
-
-        foreach (var path in standardCandidates)
-        {
-            if (IsValidOsuDirectory(path))
-                return path;
+            // Ignore /proc traversal errors.
         }
 
         return null;
@@ -79,6 +191,7 @@ public static class OsuPathDetector
 
         return File.Exists(Path.Combine(path, "osu!.exe")) ||
                File.Exists(Path.Combine(path, "osu!.db")) ||
+               File.Exists(Path.Combine(path, "client.realm")) ||
                Directory.Exists(Path.Combine(path, "Data", "r")) ||
                Directory.Exists(Path.Combine(path, "Replays")) ||
                Directory.Exists(Path.Combine(path, "Songs"));
@@ -95,6 +208,7 @@ public static class OsuPathDetector
         return folders;
     }
 
+#if WINDOWS_HOST
     private static IEnumerable<string?> ReadRegistryCandidates()
     {
         yield return TryExtractFolderFromCommand(Registry.ClassesRoot, @"osu\shell\open\command");
@@ -147,4 +261,5 @@ public static class OsuPathDetector
             return null;
         }
     }
+#endif
 }

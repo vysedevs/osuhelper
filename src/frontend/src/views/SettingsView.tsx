@@ -16,6 +16,9 @@ import { Badge, Button, Card, Input, Switch } from '../components/ui/primitives'
 interface Props {
   settings: SettingsData;
   displayStatus: DisplayStatus;
+  platform?: 'windows' | 'linux';
+  supportsSystemTray?: boolean;
+  defaultOsuPathPlaceholder?: string;
   dict: I18nDict;
   onSave: (patch: Record<string, unknown>) => Promise<void>;
   onTestConnection: () => Promise<{ success: boolean; message: string; expiresAt?: string | null }>;
@@ -28,6 +31,9 @@ const HOTKEY_PRESETS = ['F9', 'Shift+Tab', 'F8', 'F10', 'Ctrl+Shift+O'];
 export function SettingsView({
   settings,
   displayStatus,
+  platform = 'windows',
+  supportsSystemTray = true,
+  defaultOsuPathPlaceholder = 'C:\\Users\\...\\AppData\\Local\\osu!',
   dict,
   onSave,
   onTestConnection,
@@ -137,7 +143,9 @@ export function SettingsView({
               <FolderSearch className="w-3.5 h-3.5 text-[#7C5CFF]" />
               {dict.folderTitle}
             </h3>
-            <p className="text-[11px] text-muted-foreground">{dict.folderDesc}</p>
+            <p className="text-[11px] text-muted-foreground">
+              {platform === 'linux' ? dict.folderDescLinux : dict.folderDesc}
+            </p>
           </div>
           <Badge tone={settings.activeOsuPath ? 'mint' : 'neutral'}>
             {settings.activeOsuPath ? dict.connected : dict.notSet}
@@ -148,7 +156,7 @@ export function SettingsView({
           <Input
             value={osuPath}
             onChange={(e) => setOsuPath(e.target.value)}
-            placeholder="C:\Users\...\AppData\Local\osu!"
+            placeholder={defaultOsuPathPlaceholder}
           />
           <Button variant="secondary" size="md" onClick={onBrowseOsuFolder}>
             {dict.browseBtn}
@@ -263,32 +271,34 @@ export function SettingsView({
           </div>
         </div>
 
-        {/* Close Button Behavior */}
-        <div className="mt-3 border-t border-white/[0.07] pt-3">
-          <label className="block text-[11px] font-medium text-slate-300 mb-1.5">{dict.closeActionLabel}</label>
-          <div className="grid grid-cols-3 gap-2">
-            {(
-              [
-                { value: 'ask', label: dict.closeOptAsk },
-                { value: 'tray', label: dict.closeOptTray },
-                { value: 'exit', label: dict.closeOptExit }
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setCloseAction(opt.value)}
-                className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
-                  closeAction === opt.value
-                    ? 'border-[#FF66AA]/60 bg-[#FF66AA]/15 text-white'
-                    : 'border-white/10 bg-black/25 text-slate-300 hover:border-white/20'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+        {/* Close Button Behavior (only when system tray is supported) */}
+        {supportsSystemTray && (
+          <div className="mt-3 border-t border-white/[0.07] pt-3">
+            <label className="block text-[11px] font-medium text-slate-300 mb-1.5">{dict.closeActionLabel}</label>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { value: 'ask', label: dict.closeOptAsk },
+                  { value: 'tray', label: dict.closeOptTray },
+                  { value: 'exit', label: dict.closeOptExit }
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setCloseAction(opt.value)}
+                  className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                    closeAction === opt.value
+                      ? 'border-[#FF66AA]/60 bg-[#FF66AA]/15 text-white'
+                      : 'border-white/10 bg-black/25 text-slate-300 hover:border-white/20'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="mt-3 space-y-2 border-t border-white/[0.07] pt-3">
           <ToggleRow label={dict.toggleToasts} checked={showToasts} onChange={setShowToasts} />

@@ -8,11 +8,13 @@ using OsuHelper.Core.Interfaces;
 using OsuHelper.Core.Services;
 using OsuHelper.Infrastructure.Interop;
 using OsuHelper.Infrastructure.Osu;
+using OsuHelper.Infrastructure.Services;
 
 namespace OsuHelper.App;
 
 public partial class MainWindow : Window
 {
+    private readonly IHostPlatform _platform;
     private readonly AppStateCoordinator _coordinator;
     private readonly OverlayService _overlayService;
     private readonly IOsuApiV2Client _apiClient;
@@ -24,6 +26,7 @@ public partial class MainWindow : Window
     private bool _allowExit;
 
     public MainWindow(
+        IHostPlatform platform,
         AppStateCoordinator coordinator,
         OverlayService overlayService,
         IOsuApiV2Client apiClient,
@@ -32,6 +35,7 @@ public partial class MainWindow : Window
         SessionTracker sessionTracker)
     {
         InitializeComponent();
+        _platform = platform;
         _coordinator = coordinator;
         _overlayService = overlayService;
         _apiClient = apiClient;
@@ -78,6 +82,7 @@ public partial class MainWindow : Window
             _bridge = new WebBridge(
                 WebView,
                 this,
+                _platform,
                 _coordinator,
                 _overlayService,
                 _apiClient,

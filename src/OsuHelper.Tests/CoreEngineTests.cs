@@ -7,6 +7,10 @@ using OsuHelper.Core.Models;
 using OsuHelper.Core.Replays;
 using OsuHelper.Core.Security;
 using OsuHelper.Core.Services;
+using OsuHelper.Infrastructure.Bridge;
+using OsuHelper.Infrastructure.Osu;
+using OsuHelper.Infrastructure.Services;
+using OsuHelper.Infrastructure.Storage;
 using SharpCompress.Compressors.LZMA;
 
 namespace OsuHelper.Tests;
@@ -197,6 +201,101 @@ public sealed class CoreEngineTests
         }
     }
 
+    [Fact]
+    public void LinuxPathDetector_ResolvesOsuWinelloAndLazerCandidates()
+    {
+        var tempHome = Path.Combine(Path.GetTempPath(), $"osuhelper-linux-test-{Guid.NewGuid():N}");
+        try
+        {
+            var winelloDir = Path.Combine(tempHome, ".local", "share", "osu-wine", "osu!");
+            var lazerDir = Path.Combine(tempHome, ".local", "share", "osu");
+            var emptyDir = Path.Combine(tempHome, "empty");
+            Directory.CreateDirectory(winelloDir);
+            Directory.CreateDirectory(lazerDir);
+            Directory.CreateDirectory(emptyDir);
+            File.WriteAllBytes(Path.Combine(winelloDir, "osu!.db"), [0x01]);
+            File.WriteAllBytes(Path.Combine(lazerDir, "client.realm"), [0x01]);
+
+            var candidates = OsuPathDetector.GetLinuxCandidateDirectories(tempHome, null, "player");
+
+            Assert.Contains(winelloDir, candidates);
+            Assert.Contains(lazerDir, candidates);
+            Assert.True(OsuPathDetector.IsValidOsuDirectory(winelloDir));
+            Assert.True(OsuPathDetector.IsValidOsuDirectory(lazerDir));
+            Assert.False(OsuPathDetector.IsValidOsuDirectory(emptyDir));
+        }
+        finally
+        {
+            if (Directory.Exists(tempHome))
+                Directory.Delete(tempHome, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ProtectedSettingsStore_RoundtripsSettingsAndTokensOnNetCore()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"osuhelper-cfg-test-{Guid.NewGuid():N}");
+        try
+        {
+            var store = new ProtectedSettingsStore(tempDir);
+            var settings = new AppSettings { Language = "ru", LastUsername = "vysedevs", CloseAction = "exit" };
+            store.SaveSettings(settings);
+            var loadedSettings = store.LoadSettings();
+
+            Assert.Equal("ru", loadedSettings.Language);
+            Assert.Equal("vysedevs", loadedSettings.LastUsername);
+            Assert.Equal("exit", loadedSettings.CloseAction);
+
+            var token = new OAuthTokenCache { AccessToken = "tok_linux", ExpiresAtUtc = DateTimeOffset.UtcNow.AddHours(1) };
+            store.SaveTokenCache(token);
+            var loadedToken = store.LoadTokenCache();
+
+            Assert.NotNull(loadedToken);
+            Assert.Equal("tok_linux", loadedToken!.AccessToken);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SharedWebBridge_BootstrapExposesLinuxPlatformCapabilities()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"osuhelper-bridge-test-{Guid.NewGuid():N}");
+        try
+        {
+            var platform = new StubLinuxPlatform();
+            var settingsStore = new InMemorySettingsStore();
+            var offlineStore = new OfflineScoreStore(tempDir);
+            using var api = new OsuApiV2Client(new HttpClient(new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK))), settingsStore, cb => cb("1", "s"));
+            var skills = new SkillAnalyzer();
+            var recommender = new BeatmapRecommender(api);
+            var replayInspector = new ReplayInspector();
+            var session = new SessionTracker();
+            using var watcher = new OsuMemoryAndWatcher(settingsStore, offlineStore, api, replayInspector, session);
+            using var coordinator = new AppStateCoordinator(platform, settingsStore, offlineStore, api, skills, recommender, watcher, session);
+            var overlay = new StubOverlayController();
+            var win = new StubHostWindowController();
+            using var bridge = new SharedWebBridge(win, platform, coordinator, overlay, api, settingsStore, watcher, session);
+
+            await bridge.HandleRawMessageAsync("""{"id":"req-1","action":"bootstrap","payload":null}""");
+            Assert.Single(win.Messages);
+            Assert.Contains("\"platform\":\"linux\"", win.Messages[0]);
+            Assert.Contains("\"supportsSystemTray\":false", win.Messages[0]);
+            Assert.Contains("\"supportsFramelessWindowControls\":false", win.Messages[0]);
+
+            await bridge.HandleRawMessageAsync("""{"id":"req-2","action":"toggleOverlay","payload":null}""");
+            Assert.True(overlay.IsExpanded);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private static (OsuUserProfile Profile, List<OsuScore> Scores) BuildTestPlayer(string name)
     {
         var profile = new OsuUserProfile { Id = 1001, Username = name, Pp = 6200, Accuracy = 98.4 };
@@ -367,5 +466,43 @@ public sealed class CoreEngineTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => Task.FromResult(responder(request));
+    }
+
+    private sealed class StubLinuxPlatform : IHostPlatform
+    {
+        public HostPlatformInfo Info { get; } = new("linux", false, false, "~/.local/share/osu-wine/osu!");
+        public bool IsOsuExclusiveFullscreen() => false;
+        public (int Width, int Height) GetPrimaryScreenResolution() => (1920, 1080);
+        public void OpenExternalUrl(string url) { }
+        public string? BrowseOsuDirectory(string title) => null;
+        public string? BrowseReplayFile(string title, string? initialDirectory) => null;
+    }
+
+    private sealed class StubOverlayController : IOverlayController
+    {
+        public bool IsExpanded { get; private set; }
+        public event Action<bool>? OverlayExpansionChanged;
+        public event Action? DisplayStateMayHaveChanged;
+        public void ToggleOverlay()
+        {
+            IsExpanded = !IsExpanded;
+            OverlayExpansionChanged?.Invoke(IsExpanded);
+        }
+        public void UpdateHotkey(string hotkey) => DisplayStateMayHaveChanged?.Invoke();
+        public void ShowToast(CoachToastData toast) { }
+    }
+
+    private sealed class StubHostWindowController : IHostWindowController
+    {
+        public List<string> Messages { get; } = [];
+        public void RunOnUiThread(Action action) => action();
+        public void PostJsonMessage(string json) => Messages.Add(json);
+        public void MinimizeWindow() { }
+        public void ToggleMaximizeWindow() { }
+        public void HideToTrayOrMinimize() { }
+        public void ExitApplication() { }
+        public void CloseWindow() { }
+        public void BeginDragWindow() { }
+        public void UpdateTrayLanguage(string language) { }
     }
 }

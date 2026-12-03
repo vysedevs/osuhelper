@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=osu!helper
+GenericName=osu! Skill Coach & Replay Analyzer
+Comment=Intelligent osu! skill analyzer, beatmap recommender, and local .osr replay inspector
+Exec=osu-helper
+Icon=osu-helper
+Terminal=false
+Categories=Game;Utility;
+StartupWMClass=osu!helper

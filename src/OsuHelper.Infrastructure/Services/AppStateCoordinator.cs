@@ -1,17 +1,17 @@
-using System.Diagnostics;
+using System.IO;
 using OsuHelper.Core.Analysis;
 using OsuHelper.Core.Interfaces;
 using OsuHelper.Core.Localization;
 using OsuHelper.Core.Models;
 using OsuHelper.Core.Replays;
 using OsuHelper.Core.Services;
-using OsuHelper.Infrastructure.Interop;
 using OsuHelper.Infrastructure.Osu;
 
-namespace OsuHelper.App.Services;
+namespace OsuHelper.Infrastructure.Services;
 
 public sealed class AppStateCoordinator : IDisposable
 {
+    private readonly IHostPlatform _platform;
     private readonly ISettingsStore _settingsStore;
     private readonly IOfflineScoreStore _offlineStore;
     private readonly IOsuApiV2Client _apiClient;
@@ -41,6 +41,7 @@ public sealed class AppStateCoordinator : IDisposable
     public event Action<ReplayAnalysis>? ReplayUpdated;
 
     public AppStateCoordinator(
+        IHostPlatform platform,
         ISettingsStore settingsStore,
         IOfflineScoreStore offlineStore,
         IOsuApiV2Client apiClient,
@@ -49,6 +50,7 @@ public sealed class AppStateCoordinator : IDisposable
         OsuMemoryAndWatcher watcher,
         SessionTracker sessionTracker)
     {
+        _platform = platform;
         _settingsStore = settingsStore;
         _offlineStore = offlineStore;
         _apiClient = apiClient;
@@ -140,7 +142,7 @@ public sealed class AppStateCoordinator : IDisposable
             }
         }
 
-        if (LatestReplay is not null && !string.IsNullOrWhiteSpace(LatestReplay.FilePath) && System.IO.File.Exists(LatestReplay.FilePath))
+        if (LatestReplay is not null && !string.IsNullOrWhiteSpace(LatestReplay.FilePath) && File.Exists(LatestReplay.FilePath))
         {
             try
             {
@@ -244,7 +246,7 @@ public sealed class AppStateCoordinator : IDisposable
     public (bool IsExclusiveFullscreen, bool ConfigFound, string? ConfigPath, string WarningMessage) GetOsuDisplayStatus()
     {
         var lang = _settingsStore.LoadSettings().Language;
-        NativeMethods.TryGetOsuWindowInfo(out _, out _, out bool isD3dExclusive);
+        bool isD3dExclusive = _platform.IsOsuExclusiveFullscreen();
         var cfg = OsuConfigHelper.ReadDisplayConfig(_watcher.ActiveOsuPath);
         bool isFullscreen = isD3dExclusive || cfg.IsFullscreenEnabledInConfig;
 
@@ -259,17 +261,13 @@ public sealed class AppStateCoordinator : IDisposable
 
     public (bool Success, string Message) EnableBorderlessInOsuConfig()
     {
-        var bounds = System.Windows.Forms.Screen.PrimaryScreen?.Bounds ?? new System.Drawing.Rectangle(0, 0, 1920, 1080);
-        var result = OsuConfigHelper.EnableBorderlessMode(_watcher.ActiveOsuPath, bounds.Width, bounds.Height);
+        var (width, height) = _platform.GetPrimaryScreenResolution();
+        var result = OsuConfigHelper.EnableBorderlessMode(_watcher.ActiveOsuPath, width, height);
         StateChanged?.Invoke();
         return result;
     }
 
-    public void LaunchUrlExternal(string url)
-    {
-        if (string.IsNullOrWhiteSpace(url)) return;
-        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-    }
+    public void LaunchUrlExternal(string url) => _platform.OpenExternalUrl(url);
 
     private void OnWatcherOnlineReplayAnalyzed(ReplayAnalysis analysis)
     {

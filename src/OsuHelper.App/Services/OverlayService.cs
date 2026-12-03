@@ -4,11 +4,12 @@ using OsuHelper.App.Views;
 using OsuHelper.Core.Interfaces;
 using OsuHelper.Core.Models;
 using OsuHelper.Infrastructure.Interop;
+using OsuHelper.Infrastructure.Services;
 using Application = System.Windows.Application;
 
 namespace OsuHelper.App.Services;
 
-public sealed class OverlayService : IDisposable
+public sealed class OverlayService : IOverlayController, IDisposable
 {
     private readonly AppStateCoordinator _coordinator;
     private readonly GlobalHotkeyService _hotkeyService;

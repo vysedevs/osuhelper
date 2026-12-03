@@ -1,0 +1,120 @@
+name: Build Linux AppImage
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing GitHub Release tag (e.g. v1.0.0) to attach the Linux AppImage to'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-appimage:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: src/frontend/package-lock.json
+
+      - name: Install AppImage build & desktop tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y desktop-file-utils squashfs-tools zsync file curl
+
+      - name: Build React frontend
+        working-directory: src/frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Seal osu! OAuth credentials (when configured)
+        env:
+          OSU_CLIENT_ID: ${{ secrets.OSU_CLIENT_ID }}
+          OSU_CLIENT_SECRET: ${{ secrets.OSU_CLIENT_SECRET }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          GITHUB_REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if [ -n "$OSU_CLIENT_ID" ] && [ -n "$OSU_CLIENT_SECRET" ]; then
+            pwsh ./tools/Seal-ClientSecret.ps1 -ClientId "$OSU_CLIENT_ID" -ClientSecret "$OSU_CLIENT_SECRET"
+            echo "Sealed OAuth credentials for Release AppImage."
+          else
+            if [ "$GITHUB_REF_TYPE" = "tag" ] || [ -n "$RELEASE_TAG" ]; then
+              echo "::error::OSU_CLIENT_ID and OSU_CLIENT_SECRET repository secrets must be configured before publishing a Linux AppImage release."
+              exit 1
+            fi
+            echo "OSU_CLIENT_ID / OSU_CLIENT_SECRET secrets not set; running CI build & test validation with placeholder vault."
+          fi
+
+      - name: Run unit tests on Linux
+        run: dotnet test src/OsuHelper.Tests/OsuHelper.Tests.csproj -c Release
+
+      - name: Publish OsuHelper.Linux (linux-x64 self-contained)
+        run: |
+          dotnet publish src/OsuHelper.Linux/OsuHelper.Linux.csproj \
+            -c Release \
+            -r linux-x64 \
+            --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true \
+            -o publish/linux-x64
+
+      - name: Package AppImage
+        id: pack
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          REF_NAME: ${{ github.ref_name }}
+          GITHUB_REF_TYPE: ${{ github.ref_type }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            VERSION="$INPUT_TAG"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            VERSION="$REF_NAME"
+          else
+            VERSION="dev"
+          fi
+          APPIMAGE_NAME="osu-helper-${VERSION}-linux-x86_64.AppImage"
+          chmod +x packaging/appimage/build-appimage.sh packaging/appimage/AppRun
+          ./packaging/appimage/build-appimage.sh publish/linux-x86_64 "publish/$APPIMAGE_NAME"
+          echo "appimage_path=publish/$APPIMAGE_NAME" >> "$GITHUB_OUTPUT"
+          echo "appimage_name=$APPIMAGE_NAME" >> "$GITHUB_OUTPUT"
+          echo "target_tag=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Upload AppImage workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pack.outputs.appimage_name }}
+          path: ${{ steps.pack.outputs.appimage_path }}
+          retention-days: 14
+
+      - name: Attach AppImage to GitHub Release
+        if: github.ref_type == 'tag' || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.pack.outputs.target_tag }}
+          FILE: ${{ steps.pack.outputs.appimage_path }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --clobber
+          else
+            gh release create "$TAG" "$FILE" --title "osu!helper $TAG" --generate-notes
+          fi

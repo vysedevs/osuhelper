@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Preserve caller LD_LIBRARY_PATH so external xdg-open launches stay clean.
+export OSU_HELPER_ORIG_LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}"
+
+# Ensure .NET single-file extraction has a writable cache directory.
+export DOTNET_BUNDLE_EXTRACT_BASE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/osu!helper/extract"
+mkdir -p "$DOTNET_BUNDLE_EXTRACT_BASE_DIR"
+
+# Mitigate WebKitGTK DMA-BUF / EGL rendering issues on NVIDIA and Wayland unless explicitly overridden.
+if [ -z "${WEBKIT_DISABLE_DMABUF_RENDERER+x}" ]; then
+  export WEBKIT_DISABLE_DMABUF_RENDERER=1
+fi
+
+# Inform user clearly if WebKitGTK 4.1 runtime is missing.
+if command -v ldconfig >/dev/null 2>&1; then
+  if ! ldconfig -p 2>/dev/null | grep -q "libwebkit2gtk-4\.1\.so\.0"; then
+    echo "osu!helper: required library libwebkit2gtk-4.1.so.0 was not found." >&2
+    echo "Install WebKitGTK 4.1 via your package manager:" >&2
+    echo "  Ubuntu/Debian: sudo apt install libwebkit2gtk-4.1-0" >&2
+    echo "  Arch Linux:    sudo pacman -S webkit2gtk-4.1" >&2
+    echo "  Fedora:        sudo dnf install webkit2gtk4.1" >&2
+  fi
+fi
+
+exec "$HERE/usr/bin/osu-helper" "$@"
